@@ -14,6 +14,7 @@ class Request {
     }
     public List<Tuple<string,List<Tuple<string,string>>>> Groups = new List<Tuple<string,List<Tuple<string,string>>>>();
     static Dictionary<string,string> labels = new Dictionary<string,string>();
+    static Dictionary<string,string> shortNames = new Dictionary<string,string>();
     static List<string> order = new List<string>();
     static Request(){
         using(var rd=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("labels.tsv"))){
@@ -22,11 +23,16 @@ class Request {
                 if(s.Length==0)continue;
                 var pair=s.Split('\t');
                 labels.Add(pair[0],pair[1]);
+                if(pair.Length>2)shortNames.Add(pair[0],pair[2]);
                 order.Add(pair[0]);
             }
         }
     }
     static string Label(string k){return labels.ContainsKey(k)?labels[k]:k;}
+    static string SubjectLabel(string k){
+        if(shortNames.ContainsKey(k))return shortNames[k];
+        return "OID."+k+(labels.ContainsKey(k)?" · "+labels[k]:"");
+    }
     static void Check(bool ok){if(!ok)throw new FormatException();}
     class Node {
         public int tag;
@@ -98,6 +104,22 @@ class Request {
             s=dt.ToString("dd.MM.yyyy HH:mm:ss 'UTC'",System.Globalization.CultureInfo.InvariantCulture);
         return (n.tag==128?"с ":"по ")+s;
     }
+    static string AltName(Node n){
+        return n.tag==135?new IPAddress(n.v).ToString():(n.tag==129||n.tag==130||n.tag==134)?new Node(22,n.v).Value():Hex(n.v);
+    }
+    void ExtensionRows(string k,Node node,string value){
+        if(k=="2.5.29.17"){
+            foreach(var n in node.Kids()){
+                string kind=n.tag==129?"E-mail":n.tag==130?"DNS":n.tag==134?"URI":n.tag==135?"IP":"Имя";
+                Details.Add(Tuple.Create("SAN · "+kind,AltName(n)));
+            }
+        }else if(k=="2.5.29.37"){
+            foreach(var n in node.Kids())Details.Add(Tuple.Create("EKU · "+Label(n.Oid()),n.Oid()));
+        }else if(k=="2.5.29.15" || k=="2.5.29.32" || k=="2.5.29.16"){
+            foreach(string item in value.Split(new[]{", "},StringSplitOptions.RemoveEmptyEntries))
+                Details.Add(Tuple.Create(Label(k),item));
+        }else if(labels.ContainsKey(k))Details.Add(Tuple.Create(Label(k),value));
+    }
     static string Extension(string k,Node v){
         switch(k){
             case "2.5.29.15":
@@ -106,7 +128,7 @@ class Request {
             case "2.5.29.37":return String.Join(", ",v.Kids().Select(n=>Label(n.Oid())));
             case "2.5.29.32":return String.Join(", ",v.Kids().Select(n=>n.Kids()[0].Oid()));
             case "2.5.29.16":return String.Join(", ",v.Kids().Select(Period));
-            case "2.5.29.17":return String.Join(", ",v.Kids().Select(n=>n.tag==135?new IPAddress(n.v).ToString():(n.tag==129||n.tag==130||n.tag==134)?new Node(22,n.v).Value():Hex(n.v)));
+            case "2.5.29.17":return String.Join(", ",v.Kids().Select(AltName));
             default:return v.Value();
         }
     }
@@ -130,11 +152,11 @@ class Request {
         Details.Add(Tuple.Create("Формат","PKCS #10  ·  "+Format));
         Details.Add(Tuple.Create("Версия запроса","V1"));
         Details.Add(Tuple.Create("Subject",owner.Count==0?"Не указан":String.Join(", ",owner.Select(t=>t.Item1+"="+t.Item2))));
+        Details.AddRange(owner.Select(t=>Tuple.Create(SubjectLabel(t.Item1),t.Item2)).OrderBy(t=>t.Item1.Split(' ')[0],StringComparer.Ordinal));
         Details.Add(Tuple.Create("OID алгоритма ключа",keyOid));
         Details.Add(Tuple.Create("OID алгоритма подписи",sigOid));
         Details.Add(Tuple.Create("Длина поля ключа",((key[1].v.Length-1)*8-key[1].v[0])+" бит (BIT STRING)"));
         Details.Add(Tuple.Create("Параметры ключа (HEX)",alg.Count>1?Bytes(alg[1].header.Concat(alg[1].v).ToArray()):"Отсутствуют"));
-        Details.Add(Tuple.Create("Открытый ключ (HEX)",BitConverter.ToString(key[1].v,1).Replace('-',' ')));
         if(parts.Count==4)foreach(var attr in parts[3].Kids(160)){
             var values=attr.Kids();Check(values.Count==2);
             if(values[0].Oid()!="1.2.840.113549.1.9.14")continue;
@@ -146,15 +168,17 @@ class Request {
                 try{
                     var node=Single(data);
                     value=Extension(k,node);
-                    if(k=="2.5.29.37")Details.Add(Tuple.Create("OID назначений",String.Join(", ",node.Kids().Select(n=>n.Oid()))));
+                    ExtensionRows(k,node,value);
                 }
                 catch(FormatException){value=Hex(data);}
                 catch(ArgumentException){value=Hex(data);}
                 tech.Add(Tuple.Create(Label(k),value));
                 string title=labels.ContainsKey(k)?Label(k)+" · "+k:k;
                 Details.Add(Tuple.Create(title+" (HEX)",Bytes(data)));
+                Check(Details.Count<=1024);
             }
         }
+        Details.Add(Tuple.Create("Открытый ключ (HEX)",BitConverter.ToString(key[1].v,1).Replace('-',' ')));
         if(owner.Count>0)Groups.Add(Tuple.Create("Владелец",owner.OrderBy(t=>labels.ContainsKey(t.Item1)?order.IndexOf(t.Item1):999).Select(t=>Tuple.Create(Label(t.Item1),t.Item2)).ToList()));
         Groups.Add(Tuple.Create("Запрос и расширения",tech));
         Check(Groups.Sum(g=>g.Item2.Sum(r=>r.Item1.Length+r.Item2.Length))<131072 && Details.Sum(r=>r.Item1.Length+r.Item2.Length)<524288);

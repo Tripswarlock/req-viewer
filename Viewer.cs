@@ -123,7 +123,11 @@ class Viewer {
             if(field!=null && field.SelectionLength>0){Copy(field.SelectedText);e.Handled=true;}
         }
     }
-    string All(){return tab==2?doc.Raw:doc.Text+(expanded?"\r\n\r\n"+doc.DetailText:"");}
+    string All(){
+        if(tab==2)return doc.Raw;
+        if(tab==1)return doc.Text+"\r\n\r\n"+doc.DetailText+"\r\n\r\nИсходник\r\n"+doc.Raw;
+        return doc.Text+(expanded?"\r\n\r\n"+doc.DetailText:"");
+    }
     void Hint(){
         timer.Stop();status.Foreground=ColorOf("#626E80");
         status.Text=tab==0?"Нажмите значок справа, чтобы скопировать значение.   Ctrl+C — выделенный фрагмент.":"Ctrl+A — выделить всё.   Ctrl+C — скопировать выделенное.";
@@ -164,7 +168,7 @@ class Viewer {
             rows.Children.Add(section);
             toggle.Click+=delegate{
                 if(card.Children.Count==0)
-                    foreach(var pair in doc.Details)Row(card,pair.Item1,pair.Item2);
+                    foreach(var pair in doc.Details)Row(card,pair.Item1,pair.Item2,true);
                 expanded=!expanded;
                 toggle.Content=expanded?"▾   Технические данные":"▸   Технические данные";
                 section.Visibility=expanded?Visibility.Visible:Visibility.Collapsed;
@@ -179,8 +183,8 @@ class Viewer {
         modes[0].IsEnabled=modes[1].IsEnabled=doc.Groups.Count>0;
         Switch(doc.Groups.Count>0?0:2);list.ScrollToTop();
     }
-    void Row(StackPanel card,string key,string val){
-        var grid=new Grid{Margin=new Thickness(0,5,0,5),MinHeight=34};
+    void Row(StackPanel card,string key,string val,bool compact=false){
+        var grid=new Grid{Margin=new Thickness(0,compact?1:5,0,compact?1:5),MinHeight=compact?29:34};
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(187)});
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(38)});
@@ -191,6 +195,7 @@ class Viewer {
         var glyph=new Grid{Width=17,Height=19};
         for(int i=0;i<2;i++)glyph.Children.Add(new Border{Width=12,Height=14,CornerRadius=new CornerRadius(3),BorderBrush=ColorOf("#1775E6"),BorderThickness=new Thickness(1.5),Background=Brushes.White,HorizontalAlignment=i==0?HorizontalAlignment.Left:HorizontalAlignment.Right,VerticalAlignment=i==0?VerticalAlignment.Top:VerticalAlignment.Bottom});
         var copy=new Button{Content=glyph,Padding=new Thickness(7),ToolTip="Копировать значение · "+key,Background=Brushes.Transparent,VerticalAlignment=VerticalAlignment.Center};
+        if(compact)copy.Padding=new Thickness(5);
         AutomationProperties.SetName(copy,"Копировать "+key);
         copy.Click+=delegate{Copy(val);};
         Grid.SetColumn(value,1);Grid.SetColumn(copy,2);

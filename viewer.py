@@ -253,8 +253,10 @@ class Viewer(QWidget):
         if self.mode==2:
             return self.doc[2]
         text=self.doc[1]
-        if self.doc[4] and self.toggle.isChecked():
+        if self.doc[4] and (self.mode==1 or self.toggle.isChecked()):
             text+='\n\nТехнические данные\n'+'\n'.join(k+': '+v for k,v in self.doc[4])
+        if self.mode==1:
+            text+='\n\nИсходник\n'+self.doc[2]
         return text
 
     def show_details(self,opened):
@@ -332,11 +334,12 @@ class Viewer(QWidget):
                 copy=button('',lambda _,s=v:self.copy(s),'copy')
                 copy.setIcon(self.icon)
                 copy.setIconSize(QSize(21,21))
-                copy.setFixedSize(35,34)
+                copy.setFixedSize(35,29 if name is None else 34)
                 copy.setToolTip('Копировать значение · '+k)
                 copy.setAccessibleName('Копировать '+k)
                 row.addWidget(copy)
-                row.setContentsMargins(0,5,0,5)
+                margin=1 if name is None else 5
+                row.setContentsMargins(0,margin,0,margin)
                 box.addLayout(row)
             groups_box.addWidget(card)
         groups_box.addStretch()

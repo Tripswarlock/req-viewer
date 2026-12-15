@@ -3,7 +3,9 @@ import base64
 import ipaddress
 from pathlib import Path
 
-LABELS=dict(line.split('\t') for line in Path(__file__).with_name('labels.tsv').read_text(encoding='utf-8').splitlines())
+FIELDS=[line.split('\t') for line in Path(__file__).with_name('labels.tsv').read_text(encoding='utf-8').splitlines()]
+LABELS={line[0]:line[1] for line in FIELDS}
+SHORT={line[0]:line[2] for line in FIELDS if len(line)>2}
 ORDER={k:i for i,k in enumerate(LABELS)}
 USAGES=['Цифровая подпись','Неотказуемость','Шифрование ключей','Шифрование данных','Согласование ключей','Подпись сертификатов','Подпись списков отзыва','Только шифрование','Только расшифрование']
 LIMIT=4*1024*1024
@@ -68,6 +70,11 @@ def single(b):
 def label(k):
     return LABELS.get(k,k)
 
+def alt_name(n):
+    if n.tag==135:
+        return str(ipaddress.ip_address(n.v))
+    return Node(22,n.v).text() if n.tag in (129,130,134) else n.v.hex().upper()
+
 def extension(k,v):
     if k=='2.5.29.15':
         return ', '.join(s for i,s in enumerate(USAGES) if 1+i//8<len(v.v) and v.v[1+i//8] & (128>>(i%8)))
@@ -76,7 +83,7 @@ def extension(k,v):
     if k=='2.5.29.32':
         return ', '.join(n.children()[0].oid() for n in v.children())
     if k=='2.5.29.17':
-        return ', '.join(str(ipaddress.ip_address(n.v)) if n.tag==135 else (Node(22,n.v).text() if n.tag in (129,130,134) else n.v.hex().upper()) for n in v.children())
+        return ', '.join(alt_name(n) for n in v.children())
     if k=='2.5.29.16':
         values=[]
         for n in v.children():
@@ -89,6 +96,21 @@ def extension(k,v):
 
 def hex_bytes(value):
     return value.hex(' ').upper()
+
+def subject_label(k):
+    if k in SHORT:
+        return SHORT[k]
+    return 'OID.'+k+(' · '+LABELS[k] if k in LABELS else '')
+
+def extension_rows(k,node,value):
+    if k=='2.5.29.17':
+        names={129:'E-mail',130:'DNS',134:'URI',135:'IP'}
+        return [('SAN · '+names.get(n.tag,'Имя'),alt_name(n)) for n in node.children()]
+    if k=='2.5.29.37':
+        return [('EKU · '+label(n.oid()),n.oid()) for n in node.children()]
+    if k in ('2.5.29.15','2.5.29.32','2.5.29.16'):
+        return [(label(k),item) for item in value.split(', ') if item]
+    return [(label(k),value)] if k in LABELS else []
 
 def parse(der,fmt):
     info,signature,bits=single(der).children()
@@ -103,16 +125,17 @@ def parse(der,fmt):
             owner.append((oid.oid(),value.text()))
             require(len(owner)<=150)
     subject=', '.join(k+'='+v for k,v in owner)
+    separate=sorted([(subject_label(k),v) for k,v in owner],key=lambda item:item[0].split(' ')[0])
     owner.sort(key=lambda x:ORDER.get(x[0],999))
     alg=key.children()
     key_oid=alg[0].oid()
     sig_oid=signature.children()[0].oid()
     technical=[('Алгоритм ключа',label(key_oid)),('Алгоритм подписи',label(sig_oid))]
     details=[('Формат','PKCS #10  ·  '+fmt),('Версия запроса','V1'),('Subject',subject or 'Не указан'),
+             *separate,
              ('OID алгоритма ключа',key_oid),('OID алгоритма подписи',sig_oid),
              ('Длина поля ключа',str((len(keybits.v)-1)*8-keybits.v[0])+' бит (BIT STRING)'),
-             ('Параметры ключа (HEX)',hex_bytes(alg[1].header+alg[1].v) if len(alg)>1 else 'Отсутствуют'),
-             ('Открытый ключ (HEX)',hex_bytes(keybits.v[1:]))]
+             ('Параметры ключа (HEX)',hex_bytes(alg[1].header+alg[1].v) if len(alg)>1 else 'Отсутствуют')]
     if len(parts)==4:
         for attr in parts[3].children(160):
             name,values=attr.children()
@@ -126,14 +149,14 @@ def parse(der,fmt):
                 try:
                     node=single(data)
                     value=extension(k,node)
-                    if k=='2.5.29.37':
-                        details.append(('OID назначений',', '.join(o.oid() for o in node.children())))
+                    details.extend(extension_rows(k,node,value))
                 except (ValueError,IndexError):
                     value=data.hex().upper()
                 technical.append((label(k),value))
                 title=label(k)+' · '+k if k in LABELS else k
                 details.append((title+' (HEX)',hex_bytes(data)))
-                require(len(technical)<=100)
+                require(len(technical)<=100 and len(details)<=1024)
+    details.append(('Открытый ключ (HEX)',hex_bytes(keybits.v[1:])))
     groups=[]
     if owner:
         groups.append(('Владелец',[(label(k),v) for k,v in owner]))
