@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.IO;
+using System.Reflection;
+using System.Net;
+
+class Request {
+    public string Raw, Text, Format;
+    public List<Tuple<string,List<Tuple<string,string>>>> Groups = new List<Tuple<string,List<Tuple<string,string>>>>();
+    static Dictionary<string,string> labels = new Dictionary<string,string>();
+    static List<string> order = new List<string>();
+    static Request(){
+        using(var rd=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("labels.tsv"))){
+            string s;
+            while((s=rd.ReadLine())!=null){
+                if(s.Length==0)continue;
+                var pair=s.Split('\t');
+                labels.Add(pair[0],pair[1]);
+                order.Add(pair[0]);
+            }
+        }
+    }
+    static string Label(string k){return labels.ContainsKey(k)?labels[k]:k;}
+    static void Check(bool ok){if(!ok)throw new FormatException();}
+    class Node {
+        public int tag;
+        public byte[] v;
+        public Node(int t,byte[] b){tag=t;v=b;}
+        public List<Node> Kids(int expected=48){
+            Check(tag==expected);
+            var nodes=new List<Node>();
+            int i=0;
+            while(i<v.Length){
+                Check(i+2<=v.Length && nodes.Count<1024);
+                int t=v[i++],n=v[i++];
+                if(n>=128){
+                    int len=n-128;
+                    Check(len>0 && len<=4 && i+len<=v.Length);
+                    n=0;
+                    while(len-->0)n=n*256+v[i++];
+                    Check(n>=128);
+                }
+                Check(n<=v.Length-i);
+                byte[] sub=new byte[n];
+                Buffer.BlockCopy(v,i,sub,0,n);
+                i+=n;
+                nodes.Add(new Node(t,sub));
+            }
+            return nodes;
+        }
+        public string Oid(){
+            Check(tag==6 && v.Length>0 && v.Length<=128 && v.Last()<128);
+            var parts=new List<long>();
+            long x=0;
+            foreach(byte c in v){
+                Check(x<(1L<<55));
+                x=x*128+(c&127);
+                if(c>=128)continue;
+                if(parts.Count==0){
+                    long first=Math.Min(x/40,2);
+                    parts.Add(first);x-=first*40;
+                }
+                parts.Add(x);x=0;
+            }
+            return String.Join(".",parts);
+        }
+        public string Value(){
+            Encoding enc;
+            switch(tag){
+                case 12:enc=Encoding.UTF8;break;
+                case 18:case 19:case 22:case 26:enc=Encoding.ASCII;break;
+                case 20:enc=Encoding.GetEncoding(1251);break;
+                case 28:enc=new UTF32Encoding(true,false);break;
+                case 30:enc=Encoding.BigEndianUnicode;break;
+                default:return Hex(v);
+            }
+            return new string(enc.GetString(v).Select(c=>c<' ' || (c>=0x202a && c<=0x202e)?' ':c).ToArray());
+        }
+    }
+    static Node Single(byte[] b){
+        var a=new Node(48,b).Kids();Check(a.Count==1);return a[0];
+    }
+    static string Hex(byte[] b){return BitConverter.ToString(b).Replace("-","");}
+    static string Period(Node n){
+        string s=Encoding.ASCII.GetString(n.v);
+        DateTime dt;
+        if(DateTime.TryParseExact(s,"yyyyMMddHHmmss'Z'",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out dt))
+            s=dt.ToString("dd.MM.yyyy HH:mm:ss 'UTC'",System.Globalization.CultureInfo.InvariantCulture);
+        return (n.tag==128?"с ":"по ")+s;
+    }
+    static string Extension(string k,Node v){
+        switch(k){
+            case "2.5.29.15":
+                var usage=new[]{"Цифровая подпись","Неотказуемость","Шифрование ключей","Шифрование данных","Согласование ключей","Подпись сертификатов","Подпись списков отзыва","Только шифрование","Только расшифрование"};
+                return String.Join(", ",usage.Where((s,i)=>1+i/8<v.v.Length && (v.v[1+i/8]&(128>>(i%8)))!=0));
+            case "2.5.29.37":return String.Join(", ",v.Kids().Select(n=>Label(n.Oid())));
+            case "2.5.29.32":return String.Join(", ",v.Kids().Select(n=>n.Kids()[0].Oid()));
+            case "2.5.29.16":return String.Join(", ",v.Kids().Select(Period));
+            case "2.5.29.17":return String.Join(", ",v.Kids().Select(n=>n.tag==135?new IPAddress(n.v).ToString():(n.tag==129||n.tag==130||n.tag==134)?new Node(22,n.v).Value():Hex(n.v)));
+            default:return v.Value();
+        }
+    }
+    void Parse(byte[] b){
+        var root=Single(b).Kids();
+        Check(root.Count==3 && root[2].tag==3 && root[2].v.Length>1);
+        var parts=root[0].Kids();
+        Check((parts.Count==3 || parts.Count==4) && parts[0].tag==2 && parts[0].v.Length==1 && parts[0].v[0]==0);
+        var key=parts[2].Kids();Check(key.Count==2 && key[1].tag==3);
+        var owner=new List<Tuple<string,string>>();
+        foreach(var group in parts[1].Kids())
+            foreach(var pair in group.Kids(49)){
+                var values=pair.Kids();Check(values.Count==2 && owner.Count<150);
+                owner.Add(Tuple.Create(values[0].Oid(),values[1].Value()));
+            }
+        var tech=new List<Tuple<string,string>>();
+        tech.Add(Tuple.Create("Открытый ключ",Label(key[0].Kids()[0].Oid())));
+        tech.Add(Tuple.Create("Алгоритм подписи",Label(root[1].Kids()[0].Oid())));
+        if(parts.Count==4)foreach(var attr in parts[3].Kids(160)){
+            var values=attr.Kids();Check(values.Count==2);
+            if(values[0].Oid()!="1.2.840.113549.1.9.14")continue;
+            foreach(var ext in values[1].Kids(49)[0].Kids()){
+                var fields=ext.Kids();Check(fields.Count>=2 && tech.Count<100);
+                string k=fields[0].Oid(),value;
+                byte[] data=fields.Last().v;
+                try{value=Extension(k,Single(data));}
+                catch(FormatException){value=Hex(data);}
+                catch(ArgumentException){value=Hex(data);}
+                tech.Add(Tuple.Create(Label(k),value));
+            }
+        }
+        if(owner.Count>0)Groups.Add(Tuple.Create("Владелец",owner.OrderBy(t=>labels.ContainsKey(t.Item1)?order.IndexOf(t.Item1):999).Select(t=>Tuple.Create(Label(t.Item1),t.Item2)).ToList()));
+        Groups.Add(Tuple.Create("Запрос и расширения",tech));
+        Check(Groups.Sum(g=>g.Item2.Sum(r=>r.Item1.Length+r.Item2.Length))<131072);
+        Text=String.Join("\r\n\r\n",Groups.Select(g=>g.Item1+"\r\n"+String.Join("\r\n",g.Item2.Select(r=>r.Item1+": "+r.Item2))));
+    }
+    public Request(string path){
+        byte[] b;
+        using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            if(f.Length==0)throw new IOException("Файл пуст.");
+            if(f.Length>4194304)throw new IOException("Размер файла превышает 4 МБ.");
+            b=new BinaryReader(f).ReadBytes((int)f.Length);
+        }
+        if(b.Length>1 && (b[0]==255 && b[1]==254 || b[0]==254 && b[1]==255))
+            Raw=(b[0]==255?Encoding.Unicode:Encoding.BigEndianUnicode).GetString(b,2,b.Length-2);
+        else if(!(b.Length>1 && b[0]==48 && b[1]>=128) && !b.Contains((byte)0)){
+            try{Raw=new UTF8Encoding(false,true).GetString(b).TrimStart('\uFEFF');}
+            catch(DecoderFallbackException){Raw=Encoding.GetEncoding(1251).GetString(b);}
+        }
+        try{
+            Format=Raw==null?"DER → Base64":"Base64";
+            byte[] der=b;
+            if(Raw!=null){
+                string s=Raw.Trim();
+                foreach(string header in new[]{"CERTIFICATE REQUEST","NEW CERTIFICATE REQUEST"}){
+                    string begin="-----BEGIN "+header+"-----",end="-----END "+header+"-----";
+                    if(s.StartsWith(begin,StringComparison.Ordinal)&&s.EndsWith(end,StringComparison.Ordinal)){
+                        Format="PEM";s=s.Substring(begin.Length,s.Length-begin.Length-end.Length);break;
+                    }
+                }
+                der=Convert.FromBase64String(s);
+            }
+            Parse(der);
+            if(Raw==null)Raw=Convert.ToBase64String(b,Base64FormattingOptions.InsertLineBreaks)+"\r\n";
+            Format="PKCS #10  ·  "+Format;
+            return;
+        }catch(FormatException){}catch(ArgumentException){}
+        Groups.Clear();
+        if(Raw==null)throw new IOException("Не удалось распознать двоичный запрос PKCS #10.");
+        Format="Текстовый файл  ·  поля PKCS #10 не распознаны";
+    }
+}

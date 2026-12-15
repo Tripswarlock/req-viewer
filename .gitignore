@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.exe
+*.msi
+*.deb
+*.zip
+*.req
+*.csr
+*.p10
+*.pem
+*.der
+*.key
+*.pfx
+*.p12
+build-date.txt

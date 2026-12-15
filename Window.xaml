@@ -1,0 +1,66 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="REQ Viewer" Width="836" Height="744" MinWidth="620" MinHeight="460" Background="#F4F5F8" FontFamily="Segoe UI" Foreground="#1D2431" FontSize="14" WindowStartupLocation="CenterScreen" UseLayoutRounding="True" AllowDrop="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#1469D2"/>
+   <Setter Property="Padding" Value="16,8"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Border x:Name="surface" CornerRadius="9" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0">
+      <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Opacity" Value=".75"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value=".55"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value=".4"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="TextBox">
+   <Setter Property="BorderThickness" Value="0"/><Setter Property="IsReadOnly" Value="True"/>
+   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Foreground" Value="#192333"/><Setter Property="Padding" Value="0"/>
+   <Setter Property="IsUndoEnabled" Value="False"/><Setter Property="SelectionBrush" Value="#399AFF"/>
+   <Setter Property="AllowDrop" Value="False"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="24,22,24,16">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel>
+   <Image Name="Logo" Width="50" Height="50" Margin="0,0,13,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+   <Button Name="Open" Content="Открыть…" ToolTip="Открыть файл (Ctrl+O)" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+   <Button Name="About" Content="О программе" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Background="Transparent" Padding="8,8"/>
+   <StackPanel VerticalAlignment="Center">
+    <TextBlock Name="Filename" Text="REQ Viewer" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+    <TextBlock Name="Format" Text="Просмотр запросов на сертификат" Margin="0,3,0,0" Foreground="#626E80" FontSize="13"/>
+   </StackPanel>
+  </DockPanel>
+  <DockPanel Name="Toolbar" Grid.Row="1" Margin="0,21,0,18" LastChildFill="False" Visibility="Collapsed">
+   <Border Background="#E3E6EB" CornerRadius="11" Padding="3">
+    <UniformGrid Rows="1">
+     <Button Name="Fields" Content="Поля" Padding="19,6"/>
+     <Button Name="Plain" Content="Текст" Padding="19,6"/>
+     <Button Name="Source" Content="Исходник" Padding="19,6"/>
+    </UniformGrid>
+   </Border>
+   <Button Name="CopyAll" Content="Копировать всё" Background="#106FE4" Foreground="White" DockPanel.Dock="Right" ToolTip="Весь текст текущей вкладки (Ctrl+Shift+C)"/>
+  </DockPanel>
+  <Grid Grid.Row="2">
+   <Border Name="Empty" CornerRadius="18" Background="White" Margin="0,22,0,0">
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+     <Image Name="BigLogo" Width="96" Height="96" RenderOptions.BitmapScalingMode="HighQuality"/>
+     <TextBlock Text="Перетащите файл сюда" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,18,0,8"/>
+     <TextBlock Text="REQ, CSR или P10  ·  до 4 МБ" Foreground="#626E80" HorizontalAlignment="Center"/>
+     <Button Name="Choose" Content="Выбрать файл…" Margin="0,22,0,0" HorizontalAlignment="Center" Background="#106FE4" Foreground="White" Padding="22,10"/>
+    </StackPanel>
+   </Border>
+   <ScrollViewer Name="List" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed" PanningMode="VerticalOnly">
+    <StackPanel Name="Rows" Margin="0,0,6,0"/>
+   </ScrollViewer>
+   <Border Name="Sheet" CornerRadius="15" Background="White" Padding="16" Visibility="Collapsed">
+    <TextBox Name="Body" VerticalScrollBarVisibility="Auto" FontSize="15" AcceptsReturn="True" TextBlock.LineHeight="23"/>
+   </Border>
+  </Grid>
+  <TextBlock Grid.Row="3" Name="Status" Foreground="#626E80" FontSize="13" Margin="3,14,0,0" Text="Ctrl+O   Открыть файл" TextTrimming="CharacterEllipsis"/>
+ </Grid>
+</Window>
