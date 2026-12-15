@@ -4,9 +4,6 @@
 
 **[Скачать для Windows (MSI)](https://github.com/Tripswarlock/req-viewer/releases/download/v1.0.0/REQ-Viewer-1.0.0.msi)** · **[Скачать для Astra Linux (DEB)](https://github.com/Tripswarlock/req-viewer/releases/download/v1.0.0/req-viewer_1.0.0-2_all.deb)**
 
-Автор — Петровский Дмитрий. Кнопка «О программе» открывает окно с версией, датой сборки и ссылкой на [проект на GitHub](https://github.com/Tripswarlock/req-viewer).
-
-Проект распространяется по лицензии [GNU GPL версии 3](LICENSE) (GPL-3.0-only). © 2026 Петровский Дмитрий.
 
 ![Просмотр полей запроса на примере вымышленных данных](Preview.png)
 
