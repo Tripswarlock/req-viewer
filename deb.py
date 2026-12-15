@@ -5,7 +5,7 @@ import tempfile,subprocess,sys,hashlib,os
 src=Path(__file__).resolve().parent
 out=Path(sys.argv[1] if len(sys.argv)>1 else '.').resolve()
 out.mkdir(parents=True,exist_ok=True)
-deb=out/'req-viewer_1.0.0-2_all.deb'
+deb=out/'req-viewer_1.0.1-1_all.deb'
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)/'req-viewer'
     os.umask(0o022)
@@ -48,7 +48,7 @@ Keywords=REQ;CSR;PKCS10;
 </mime-info>
 ''')
     put('DEBIAN/control','''Package: req-viewer
-Version: 1.0.0-2
+Version: 1.0.1-1
 Section: utils
 Priority: optional
 Architecture: all

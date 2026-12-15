@@ -13,9 +13,10 @@ def require(condition):
         raise ValueError('Некорректная структура запроса')
 
 class Node:
-    def __init__(self,t,v):
+    def __init__(self,t,v,header=b''):
         self.tag=t
         self.v=v
+        self.header=header
 
     def children(self,tag=48):
         require(self.tag==tag)
@@ -24,6 +25,7 @@ class Node:
         b=self.v
         while pos<len(b):
             require(len(out)<1024 and pos+2<=len(b))
+            start=pos
             t,n=b[pos:pos+2]
             pos+=2
             if n>=128:
@@ -33,7 +35,7 @@ class Node:
                 pos+=size
                 require(n>=128)
             require(n<=len(b)-pos)
-            out.append(Node(t,b[pos:pos+n]))
+            out.append(Node(t,b[pos:pos+n],b[start:pos]))
             pos+=n
         return out
 
@@ -85,40 +87,59 @@ def extension(k,v):
         return ', '.join(values)
     return v.text()
 
-def parse(der):
+def hex_bytes(value):
+    return value.hex(' ').upper()
+
+def parse(der,fmt):
     info,signature,bits=single(der).children()
     parts=info.children()
     require(len(parts) in (3,4) and parts[0].tag==2 and parts[0].v==b'\0' and bits.tag==3 and len(bits.v)>1)
     key,keybits=parts[2].children()
-    require(keybits.tag==3)
+    require(keybits.tag==3 and len(keybits.v)>1 and keybits.v[0]<8)
     owner=[]
     for group in parts[1].children():
         for pair in group.children(49):
             oid,value=pair.children()
             owner.append((oid.oid(),value.text()))
             require(len(owner)<=150)
+    subject=', '.join(k+'='+v for k,v in owner)
     owner.sort(key=lambda x:ORDER.get(x[0],999))
-    technical=[('Открытый ключ',label(key.children()[0].oid())),('Алгоритм подписи',label(signature.children()[0].oid()))]
+    alg=key.children()
+    key_oid=alg[0].oid()
+    sig_oid=signature.children()[0].oid()
+    technical=[('Алгоритм ключа',label(key_oid)),('Алгоритм подписи',label(sig_oid))]
+    details=[('Формат','PKCS #10  ·  '+fmt),('Версия запроса','V1'),('Subject',subject or 'Не указан'),
+             ('OID алгоритма ключа',key_oid),('OID алгоритма подписи',sig_oid),
+             ('Длина поля ключа',str((len(keybits.v)-1)*8-keybits.v[0])+' бит (BIT STRING)'),
+             ('Параметры ключа (HEX)',hex_bytes(alg[1].header+alg[1].v) if len(alg)>1 else 'Отсутствуют'),
+             ('Открытый ключ (HEX)',hex_bytes(keybits.v[1:]))]
     if len(parts)==4:
         for attr in parts[3].children(160):
             name,values=attr.children()
             if name.oid()!='1.2.840.113549.1.9.14':
                 continue
+            details.append(('OID запроса расширений',name.oid()))
             for ext in values.children(49)[0].children():
                 fields=ext.children()
                 k=fields[0].oid()
                 data=fields[-1].v
                 try:
-                    value=extension(k,single(data))
+                    node=single(data)
+                    value=extension(k,node)
+                    if k=='2.5.29.37':
+                        details.append(('OID назначений',', '.join(o.oid() for o in node.children())))
                 except (ValueError,IndexError):
                     value=data.hex().upper()
                 technical.append((label(k),value))
+                title=label(k)+' · '+k if k in LABELS else k
+                details.append((title+' (HEX)',hex_bytes(data)))
                 require(len(technical)<=100)
     groups=[]
     if owner:
         groups.append(('Владелец',[(label(k),v) for k,v in owner]))
     groups.append(('Запрос и расширения',technical))
-    return groups
+    require(sum(len(k)+len(v) for k,v in details)<524288)
+    return groups,details
 
 def read(path):
     with open(path,'rb') as f:
@@ -149,11 +170,11 @@ def read(path):
                     body=body[len(begin):-len(end)]
                     break
             der=base64.b64decode(''.join(body.split()),validate=True)
-        groups=parse(der)
+        groups,details=parse(der,fmt)
         require(sum(len(k)+len(v) for title,rows in groups for k,v in rows)<131072)
         txt='\n\n'.join(title+'\n'+'\n'.join(k+': '+v for k,v in rows) for title,rows in groups)
-        return groups,txt,raw if raw is not None else base64.encodebytes(b).decode('ascii'),'PKCS #10  ·  '+fmt
+        return groups,txt,raw if raw is not None else base64.encodebytes(b).decode('ascii'),'PKCS #10  ·  '+fmt,details
     except (ValueError,IndexError):
         if raw is None:
             raise ValueError('Не удалось распознать двоичный запрос PKCS #10.')
-        return [],'',raw,'Текстовый файл  ·  поля PKCS #10 не распознаны'
+        return [],'',raw,'Текстовый файл  ·  поля PKCS #10 не распознаны',[]

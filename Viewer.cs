@@ -14,8 +14,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("REQ Viewer")]
 [assembly: AssemblyProduct("REQ Viewer")]
 [assembly: AssemblyCompany("Петровский Дмитрий")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.2")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 class Viewer {
     public Window W;
@@ -25,6 +25,7 @@ class Viewer {
     StackPanel rows;
     ScrollViewer list;
     Request doc;
+    bool expanded;
     int tab;
     DispatcherTimer timer=new DispatcherTimer();
     T Get<T>(string name) where T:class{return W.FindName(name) as T;}
@@ -122,7 +123,7 @@ class Viewer {
             if(field!=null && field.SelectionLength>0){Copy(field.SelectedText);e.Handled=true;}
         }
     }
-    string All(){return tab==2?doc.Raw:doc.Text;}
+    string All(){return tab==2?doc.Raw:doc.Text+(expanded?"\r\n\r\n"+doc.DetailText:"");}
     void Hint(){
         timer.Stop();status.Foreground=ColorOf("#626E80");
         status.Text=tab==0?"Нажмите значок справа, чтобы скопировать значение.   Ctrl+C — выделенный фрагмент.":"Ctrl+A — выделить всё.   Ctrl+C — скопировать выделенное.";
@@ -151,6 +152,24 @@ class Viewer {
         Get<Border>("Empty").Visibility=Visibility.Collapsed;
         Get<DockPanel>("Toolbar").Visibility=Visibility.Visible;
         rows.Children.Clear();body.Clear();
+        expanded=false;
+        if(doc.Details.Count>0){
+            var toggle=new Button{Content="▸   Технические данные",HorizontalAlignment=HorizontalAlignment.Left,
+                Padding=new Thickness(13,8,14,8),ToolTip="Subject, идентификаторы OID, параметры и открытый ключ"};
+            AutomationProperties.SetName(toggle,"Технические данные");
+            rows.Children.Add(toggle);
+            var card=new StackPanel();
+            var section=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(15),Child=card,
+                Padding=new Thickness(17,4,10,4),Margin=new Thickness(0,9,0,0),Visibility=Visibility.Collapsed};
+            rows.Children.Add(section);
+            toggle.Click+=delegate{
+                if(card.Children.Count==0)
+                    foreach(var pair in doc.Details)Row(card,pair.Item1,pair.Item2);
+                expanded=!expanded;
+                toggle.Content=expanded?"▾   Технические данные":"▸   Технические данные";
+                section.Visibility=expanded?Visibility.Visible:Visibility.Collapsed;
+            };
+        }
         foreach(var group in doc.Groups){
             rows.Children.Add(new TextBlock{Text=group.Item1,FontWeight=FontWeights.SemiBold,Foreground=ColorOf("#546175"),Margin=new Thickness(5,rows.Children.Count==0?0:19,0,9)});
             var card=new StackPanel();
@@ -167,6 +186,7 @@ class Viewer {
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(38)});
         var label=new TextBlock{Text=key,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,14,3),VerticalAlignment=VerticalAlignment.Center,Foreground=ColorOf("#5A6679")};
         var value=new TextBox{Text=val,FontSize=15,VerticalAlignment=VerticalAlignment.Center};
+        if(key.EndsWith("(HEX)"))value.FontFamily=new FontFamily("Consolas");
         AutomationProperties.SetName(value,key);
         var glyph=new Grid{Width=17,Height=19};
         for(int i=0;i<2;i++)glyph.Children.Add(new Border{Width=12,Height=14,CornerRadius=new CornerRadius(3),BorderBrush=ColorOf("#1775E6"),BorderThickness=new Thickness(1.5),Background=Brushes.White,HorizontalAlignment=i==0?HorizontalAlignment.Left:HorizontalAlignment.Right,VerticalAlignment=i==0?VerticalAlignment.Top:VerticalAlignment.Bottom});

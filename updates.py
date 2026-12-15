@@ -9,7 +9,7 @@ import urllib.request
 from PyQt5.QtCore import QObject, QUrl, pyqtSignal
 from PyQt5.QtGui import QDesktopServices
 
-VERSION='1.0.0'
+VERSION='1.0.1'
 REPO='Tripswarlock/req-viewer'
 LATEST='https://api.github.com/repos/'+REPO+'/releases/latest'
 

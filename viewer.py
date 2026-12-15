@@ -247,7 +247,19 @@ class Viewer(QWidget):
 
     def copy_all(self):
         if self.doc:
-            self.copy(self.doc[2 if self.mode==2 else 1])
+            self.copy(self.current_text())
+
+    def current_text(self):
+        if self.mode==2:
+            return self.doc[2]
+        text=self.doc[1]
+        if self.doc[4] and self.toggle.isChecked():
+            text+='\n\nТехнические данные\n'+'\n'.join(k+': '+v for k,v in self.doc[4])
+        return text
+
+    def show_details(self,opened):
+        self.toggle.setText(('▾' if opened else '▸')+'   Технические данные')
+        self.detail_card.setVisible(opened)
 
     def switch(self,index):
         self.mode=index
@@ -255,7 +267,7 @@ class Viewer(QWidget):
             b.setChecked(i==index)
         if index:
             self.body.setStyleSheet('font-family:monospace' if index==2 else '')
-            self.body.setPlainText(self.doc[index])
+            self.body.setPlainText(self.current_text())
         self.stack.setCurrentIndex(2 if index else 1)
         self.hint()
 
@@ -272,7 +284,7 @@ class Viewer(QWidget):
         except (OSError,ValueError) as error:
             QMessageBox.warning(self,'REQ Viewer','Не удалось открыть файл.\n'+str(error))
             return
-        groups,_,_,fmt=self.doc
+        groups,_,_,fmt,details=self.doc
         self.setWindowTitle(Path(path).name+' — REQ Viewer')
         self.name.setText(Path(path).name)
         self.name.setToolTip(str(path))
@@ -281,11 +293,20 @@ class Viewer(QWidget):
         holder=QWidget()
         holder.setObjectName('main')
         groups_box=layout(holder,space=6,padding=(0,0,7,0))
-        for i,(name,rows) in enumerate(groups):
+        sections=([(None,details)] if details else [])+groups
+        for i,(name,rows) in enumerate(sections):
             if i:
                 groups_box.addSpacing(10)
-            groups_box.addWidget(label(name,'group'))
             card=frame('card')
+            if name is None:
+                self.detail_card=card
+                self.toggle=button('▸   Технические данные',self.show_details)
+                self.toggle.setCheckable(True)
+                self.toggle.setToolTip('Subject, идентификаторы OID, параметры и открытый ключ')
+                groups_box.addWidget(self.toggle,0,Qt.AlignLeft)
+                card.hide()
+            else:
+                groups_box.addWidget(label(name,'group'))
             box=layout(card,padding=(17,4,10,4))
             for j,(k,v) in enumerate(rows):
                 if j:
@@ -299,6 +320,8 @@ class Viewer(QWidget):
                 key.setFixedWidth(177)
                 row.addWidget(key)
                 value=label(v,'value')
+                if k.endswith('(HEX)'):
+                    value.setStyleSheet('font-family:monospace; font-size:14px')
                 value.setWordWrap(True)
                 value.setTextInteractionFlags(Qt.TextSelectableByMouse|Qt.TextSelectableByKeyboard)
                 value.setCursor(Qt.IBeamCursor)
