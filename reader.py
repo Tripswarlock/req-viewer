@@ -97,10 +97,11 @@ def extension(k,v):
 def hex_bytes(value):
     return value.hex(' ').upper()
 
-def subject_label(k):
-    if k in SHORT:
-        return SHORT[k]
-    return 'OID.'+k+(' · '+LABELS[k] if k in LABELS else '')
+def subject_label(k,technical=False):
+    code=SHORT.get(k,'OID.'+k)
+    if k not in LABELS:
+        return code
+    return code+' · '+LABELS[k] if technical else LABELS[k]+' ('+code+')'
 
 def extension_rows(k,node,value):
     if k=='2.5.29.17':
@@ -125,7 +126,7 @@ def parse(der,fmt):
             owner.append((oid.oid(),value.text()))
             require(len(owner)<=150)
     subject=', '.join(k+'='+v for k,v in owner)
-    separate=sorted([(subject_label(k),v) for k,v in owner],key=lambda item:item[0].split(' ')[0])
+    separate=sorted([(subject_label(k,technical=True),v) for k,v in owner],key=lambda item:item[0].split(' ')[0])
     owner.sort(key=lambda x:ORDER.get(x[0],999))
     alg=key.children()
     key_oid=alg[0].oid()
@@ -159,7 +160,7 @@ def parse(der,fmt):
     details.append(('Открытый ключ (HEX)',hex_bytes(keybits.v[1:])))
     groups=[]
     if owner:
-        groups.append(('Владелец',[(label(k),v) for k,v in owner]))
+        groups.append(('Владелец',[(subject_label(k),v) for k,v in owner]))
     groups.append(('Запрос и расширения',technical))
     require(sum(len(k)+len(v) for k,v in details)<524288)
     return groups,details

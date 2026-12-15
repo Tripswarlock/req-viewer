@@ -14,8 +14,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("REQ Viewer")]
 [assembly: AssemblyProduct("REQ Viewer")]
 [assembly: AssemblyCompany("Петровский Дмитрий")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
 
 class Viewer {
     public Window W;
@@ -185,7 +185,7 @@ class Viewer {
     }
     void Row(StackPanel card,string key,string val,bool compact=false){
         var grid=new Grid{Margin=new Thickness(0,compact?1:5,0,compact?1:5),MinHeight=compact?29:34};
-        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(187)});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(compact?187:238)});
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(38)});
         var label=new TextBlock{Text=key,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,14,3),VerticalAlignment=VerticalAlignment.Center,Foreground=ColorOf("#5A6679")};

@@ -319,7 +319,7 @@ class Viewer(QWidget):
                 row.setSpacing(11)
                 key=label(k,'key')
                 key.setWordWrap(True)
-                key.setFixedWidth(177)
+                key.setFixedWidth(177 if name is None else 231)
                 row.addWidget(key)
                 value=label(v,'value')
                 if k.endswith('(HEX)'):

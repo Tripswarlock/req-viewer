@@ -1,9 +1,11 @@
-# REQ Viewer 1.0.1
+# REQ Viewer 1.0.2
 
 Просмотр запросов на сертификат в Windows и Astra Linux 1.8. Программа работает локально, не меняет документы и не проверяет подпись запроса. Для открытия файла достаточно перетащить его в окно или нажать Ctrl+O.
 
-**[Скачать для Windows (MSI)](https://github.com/Tripswarlock/req-viewer/releases/download/v1.0.1/REQ-Viewer-1.0.1.msi)** · **[Скачать для Astra Linux (DEB)](https://github.com/Tripswarlock/req-viewer/releases/download/v1.0.1/req-viewer_1.0.1-1_all.deb)**
+**[Скачать для Windows (MSI)](https://github.com/Tripswarlock/req-viewer/releases/download/v1.0.2/REQ-Viewer-1.0.2.msi)** · **[Скачать для Astra Linux (DEB)](https://github.com/Tripswarlock/req-viewer/releases/download/v1.0.2/req-viewer_1.0.2-1_all.deb)**
 
+
+В разделе «Владелец» рядом с названиями полей указаны обозначения из запроса, например «Фамилия (SN)», «Имя и отчество (GN)» и «Электронная почта (E)». Для ИНН, СНИЛС, ОГРН и ОГРНИП в скобках указан числовой OID. Кнопка справа копирует только значение.
 
 ![Просмотр полей запроса на примере вымышленных данных](Preview.png)
 
@@ -24,7 +26,7 @@
 
 ## Windows
 
-1. Запустите REQ-Viewer-1.0.1.msi. Программа установится для текущего пользователя в %LOCALAPPDATA%\ReqViewer. Ярлык появится в меню «Пуск». Нужен .NET Framework 4.5 или новее.
+1. Запустите REQ-Viewer-1.0.2.msi. Программа установится для текущего пользователя в %LOCALAPPDATA%\ReqViewer. Ярлык появится в меню «Пуск». Нужен .NET Framework 4.5 или новее.
 2. Щёлкните правой кнопкой мыши по файлу .req, выберите «Открыть с помощью» → «Выбрать другое приложение» → REQ Viewer → «Всегда». В Windows 10 установите флажок «Всегда использовать это приложение».
 3. Если программы ещё нет в списке, выберите приложение на компьютере и укажите %LOCALAPPDATA%\ReqViewer\ReqViewer.exe.
 
@@ -34,7 +36,7 @@
 
 Откройте терминал в папке с пакетом и выполните
 
-    sudo apt install ./req-viewer_1.0.1-1_all.deb
+    sudo apt install ./req-viewer_1.0.2-1_all.deb
 
 Пакет использует системные python3, python3-pyqt5, desktop-file-utils и shared-mime-info. Для установки недостающих зависимостей требуется доступ к настроенным репозиториям. Запускайте REQ Viewer из меню приложений или командой req-viewer.
 

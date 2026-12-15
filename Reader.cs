@@ -29,9 +29,10 @@ class Request {
         }
     }
     static string Label(string k){return labels.ContainsKey(k)?labels[k]:k;}
-    static string SubjectLabel(string k){
-        if(shortNames.ContainsKey(k))return shortNames[k];
-        return "OID."+k+(labels.ContainsKey(k)?" · "+labels[k]:"");
+    static string SubjectLabel(string k,bool technical=false){
+        string code=shortNames.ContainsKey(k)?shortNames[k]:"OID."+k;
+        if(!labels.ContainsKey(k))return code;
+        return technical?code+" · "+labels[k]:labels[k]+" ("+code+")";
     }
     static void Check(bool ok){if(!ok)throw new FormatException();}
     class Node {
@@ -152,7 +153,7 @@ class Request {
         Details.Add(Tuple.Create("Формат","PKCS #10  ·  "+Format));
         Details.Add(Tuple.Create("Версия запроса","V1"));
         Details.Add(Tuple.Create("Subject",owner.Count==0?"Не указан":String.Join(", ",owner.Select(t=>t.Item1+"="+t.Item2))));
-        Details.AddRange(owner.Select(t=>Tuple.Create(SubjectLabel(t.Item1),t.Item2)).OrderBy(t=>t.Item1.Split(' ')[0],StringComparer.Ordinal));
+        Details.AddRange(owner.Select(t=>Tuple.Create(SubjectLabel(t.Item1,true),t.Item2)).OrderBy(t=>t.Item1.Split(' ')[0],StringComparer.Ordinal));
         Details.Add(Tuple.Create("OID алгоритма ключа",keyOid));
         Details.Add(Tuple.Create("OID алгоритма подписи",sigOid));
         Details.Add(Tuple.Create("Длина поля ключа",((key[1].v.Length-1)*8-key[1].v[0])+" бит (BIT STRING)"));
@@ -179,7 +180,7 @@ class Request {
             }
         }
         Details.Add(Tuple.Create("Открытый ключ (HEX)",BitConverter.ToString(key[1].v,1).Replace('-',' ')));
-        if(owner.Count>0)Groups.Add(Tuple.Create("Владелец",owner.OrderBy(t=>labels.ContainsKey(t.Item1)?order.IndexOf(t.Item1):999).Select(t=>Tuple.Create(Label(t.Item1),t.Item2)).ToList()));
+        if(owner.Count>0)Groups.Add(Tuple.Create("Владелец",owner.OrderBy(t=>labels.ContainsKey(t.Item1)?order.IndexOf(t.Item1):999).Select(t=>Tuple.Create(SubjectLabel(t.Item1),t.Item2)).ToList()));
         Groups.Add(Tuple.Create("Запрос и расширения",tech));
         Check(Groups.Sum(g=>g.Item2.Sum(r=>r.Item1.Length+r.Item2.Length))<131072 && Details.Sum(r=>r.Item1.Length+r.Item2.Length)<524288);
         Text=String.Join("\r\n\r\n",Groups.Select(g=>g.Item1+"\r\n"+String.Join("\r\n",g.Item2.Select(r=>r.Item1+": "+r.Item2))));
